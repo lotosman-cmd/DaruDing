@@ -12,16 +12,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Find project
+      - name: Unpack source
         run: |
-          if ! find . -name 'settings.gradle*' | grep -q .; then
-            for z in *.zip; do
-              if [ -e "$z" ]; then unzip -oq "$z"; fi
-            done
-          fi
-          f=$(find . -name 'settings.gradle*' | head -n1)
-          if [ -z "$f" ]; then echo "Source not found"; exit 1; fi
-          echo "DIR=$(dirname "$f")" >> "$GITHUB_ENV"
+          z=$(ls DaruDing-Android-*source*.zip | head -n1)
+          unzip -oq "$z" -d build-src
+          echo "DIR=build-src/DaruDing-Android" >> "$GITHUB_ENV"
       - name: Build
         run: gradle -p "$DIR" :app:assembleDebug
       - name: Test
