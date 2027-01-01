@@ -30,18 +30,25 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Verify release signing secrets
+      - name: Prepare release signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
+          set -euo pipefail
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "::error::Missing KEYSTORE_BASE64 or KEYSTORE_PASSWORD repository secret. No unsigned APK will be published as a release artifact."
+            echo "::error::Missing KEYSTORE_BASE64 or KEYSTORE_PASSWORD repository secret."
             exit 1
           fi
+          KEYSTORE_PATH="$RUNNER_TEMP/daruding-release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          echo "KEYSTORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "Release keystore decoded successfully."
 
       - name: Unpack exact 3.5.0 source
         run: |
+          set -euo pipefail
           test -f DaruDing-Android-3_5_0-source.zip
           mkdir -p build-src
           unzip -oq DaruDing-Android-3_5_0-source.zip -d build-src
@@ -50,20 +57,19 @@ jobs:
           echo "DIR=$DIR" >> "$GITHUB_ENV"
           echo "Using project directory: $DIR"
 
-      - name: Build signed Release APK
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: gradle -p "$DIR" :app:assembleRelease
-
       - name: Run unit tests
         run: gradle -p "$DIR" :app:testDebugUnitTest
 
-      - name: Verify Release APK exists
+      - name: Build signed Release APK
+        run: gradle -p "$DIR" :app:assembleRelease
+
+      - name: Verify APK signature and identity
         run: |
+          set -euo pipefail
           APK="$DIR/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          echo "Release APK exists: $APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          echo "Release APK verified: $APK"
           ls -lh "$APK"
 
       - name: Upload Release APK
